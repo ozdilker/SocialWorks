@@ -1,0 +1,87 @@
+name: SocialWorks
+options:
+  bundleIdPrefix: com.ilkerozdemir
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  SocialKit:
+    path: Packages/SocialKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  SocialWorks:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: SocialWorks
+        excludes:
+          - "Entitlements/**"
+    dependencies:
+      - package: SocialKit
+        product: SWCore
+      - package: SocialKit
+        product: SWAI
+      - package: SocialKit
+        product: SWConnectors
+    info:
+      path: SocialWorks/Info.plist
+      properties:
+        CFBundleDisplayName: SocialWorks
+        CFBundleDevelopmentRegion: en
+        LSApplicationCategoryType: public.app-category.social-networking
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ilkerozdemir.socialworks
+            CFBundleURLSchemes: [socialworks]
+        NSPhotoLibraryUsageDescription: SocialWorks needs access to your photos to add them to your posts.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~iphone:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilkerozdemir.socialworks
+        PRODUCT_NAME: SocialWorks
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": SocialWorks/Entitlements/macOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": SocialWorks/Entitlements/iOS.entitlements
+  SocialWorksTests:
+    type: bundle.unit-test
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - SocialWorksTests
+    dependencies:
+      - target: SocialWorks
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilkerozdemir.socialworks.tests
+        GENERATE_INFOPLIST_FILE: YES
+        "TEST_HOST[sdk=macosx*]": $(BUILT_PRODUCTS_DIR)/SocialWorks.app/Contents/MacOS/SocialWorks
+schemes:
+  SocialWorks:
+    build:
+      targets:
+        SocialWorks: all
+        SocialWorksTests: [test]
+    test:
+      targets:
+        - SocialWorksTests

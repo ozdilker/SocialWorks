@@ -1,0 +1,11 @@
+build/
+DerivedData/
+.build/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.swiftpm/
+SocialWorks.xcodeproj/
+Config/Signing.local.xcconfig
+supabase/.temp/
+supabase/.env

@@ -1,0 +1,5 @@
+// İmzalama ayarları.
+// DEVELOPMENT_TEAM: Apple Developer takım kimliği (Xcode > Settings > Accounts).
+// Kendi değerlerini Config/Signing.local.xcconfig içine yaz (git'e girmez).
+DEVELOPMENT_TEAM =
+#include? "Signing.local.xcconfig"
