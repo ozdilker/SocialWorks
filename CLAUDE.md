@@ -5,5 +5,5 @@
 - Swift 5 dil kipi, dağıtım hedefi iOS/macOS 26 (Foundation Models için).
 - İş mantığı `Packages/SocialKit` içinde ve `swift test` ile test edilir; uygulama hedefi yalnızca arayüz.
 - Yeni platform: `Platform` + `PlatformRules` + sunucuda yayıncı; uygulamada `isAvailable` fazla açılır.
-- Benzer yapı: kullanıcının müşteri projesi "Hikayeci Hermes" (Instagram/Facebook yayıncıları, Reels motoru). Kod
-  oradan kopyalanmadan önce kullanıcıya sorulmalı (müşteri projesi).
+- Benzer yapı: kullanıcının kendi projesi "Hikayeci Hermes" (~/Hikayeci Hermes). Kod sahibi kullanıcı; yeniden kullanım izni var.
+  O klasör salt okunur: değiştirme. Aktarılan kısımlar: SWPublishing (Instagram/Facebook yayıncıları, medya), SWMedia (Reels).

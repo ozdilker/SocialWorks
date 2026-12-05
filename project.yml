@@ -32,6 +32,10 @@ targets:
         product: SWAI
       - package: SocialKit
         product: SWConnectors
+      - package: SocialKit
+        product: SWPublishing
+      - package: SocialKit
+        product: SWMedia
     info:
       path: SocialWorks/Info.plist
       properties:
