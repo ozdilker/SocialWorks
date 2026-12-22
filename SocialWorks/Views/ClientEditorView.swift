@@ -8,11 +8,13 @@ struct ClientEditorView: View {
     var onSave: (Client) -> Void = { _ in }
 
     @Environment(\.modelContext) private var context
+    @Environment(BackendStore.self) private var backend
     @Environment(\.dismiss) private var dismiss
     @Query private var clients: [Client]
     @State private var name = ""
     @State private var color = ClientColor.blue
     @State private var errorMessage: String?
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
@@ -41,16 +43,17 @@ struct ClientEditorView: View {
                         Text("Renk, müşteriyi listelerde ve takvimde ayırt etmeni sağlar.")
                     }
                 }
+                .listRowBackground(Paper.card)
             }
-            .formStyle(.grouped)
+            .paperForm()
             .navigationTitle(client == nil ? "Yeni müşteri" : "Müşteriyi düzenle")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Kaydet", action: save) }
+                ToolbarItem(placement: .confirmationAction) { Button("Kaydet", action: save).disabled(isSaving) }
             }
         }
         #if os(macOS)
-        .frame(width: 420, height: 240)
+        .frame(width: 480, height: 320)
         #endif
         .onAppear {
             name = client?.name ?? ""
@@ -59,23 +62,25 @@ struct ClientEditorView: View {
     }
 
     private func save() {
-        do {
-            let others = clients.filter { $0.id != client?.id }.map(\.name)
-            let validName = try ClientName.validated(name, others: others)
-            let saved: Client
-            if let client {
-                client.name = validName
-                client.color = color
-                saved = client
-            } else {
-                saved = Client(name: validName, color: color)
-                context.insert(saved)
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                let others = clients.filter { $0.id != client?.id }.map(\.name)
+                let validName = try ClientName.validated(name, others: others)
+                if let client {
+                    try await backend.rename(client, to: validName, color: color)
+                    onSave(client)
+                } else {
+                    let new = Client(name: validName, color: color)
+                    context.insert(new)
+                    try context.save()
+                    onSave(new)
+                }
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
             }
-            try context.save()
-            onSave(saved)
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }

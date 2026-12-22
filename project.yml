@@ -48,6 +48,9 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.ilkerozdemir.socialworks
             CFBundleURLSchemes: [socialworks]
+        # Sunucu adresi ve herkese açık (publishable) anahtar; gizli değildir, erişimi RLS korur.
+        SWBackendURL: https://naoxzuxiifrnhfaerldr.supabase.co
+        SWBackendKey: sb_publishable_50pWBoEhunHWdZKXrhRlKQ_2fkvdPkJ
         NSPhotoLibraryUsageDescription: SocialWorks needs access to your photos to add them to your posts.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:

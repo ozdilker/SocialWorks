@@ -84,4 +84,29 @@ import Testing
         #expect(try context.fetch(FetchDescriptor<Post>()).count == 1)
         #expect(try context.fetch(FetchDescriptor<PostTarget>()).map(\.accountID) == [accountB.id])
     }
+
+    @Test func remoteSyncKeepsDraftsAndReplacesAccounts() throws {
+        let (a, old) = makeClient("a")
+        a.remoteID = "r1"
+        old.remoteID = "eski"
+        let gone = Client(name: "silinmiş")
+        gone.remoteID = "r9"
+        context.insert(gone)
+        let post = Post(client: a, caption: "taslak")
+        context.insert(post)
+        try post.setTargets([old])
+        try context.save()
+
+        let clients = [RemoteClient(id: "r1", name: "A yeni", color: "green"),
+                       RemoteClient(id: "r2", name: "Başka cihazdan", color: "red", archivedAt: "2026-12-22T00:00:00Z")]
+        let accounts = [RemoteAccount(id: "h1", clientId: "r1", platform: "youtube", handle: "k", displayName: "K")]
+        for _ in 0..<2 { try RemoteSync.apply(clients: clients, accounts: accounts, in: context) }
+
+        #expect(a.name == "A yeni")
+        #expect(a.accounts?.map(\.remoteID) == ["h1"])
+        #expect(gone.remoteID.isEmpty)
+        #expect(try context.fetch(FetchDescriptor<Client>()).count == 3)
+        #expect(try context.fetch(FetchDescriptor<Post>()).map(\.caption) == ["taslak"])
+        #expect(try context.fetch(FetchDescriptor<PostTarget>()).isEmpty)
+    }
 }

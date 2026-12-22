@@ -8,7 +8,7 @@ struct ClientPageView: View {
     /// Sayfa silinmeden hemen önce çağrılır; seçimi bırakmak için.
     let onDelete: () -> Void
 
-    enum Tab: String, CaseIterable, Identifiable {
+    private enum Tab: String, CaseIterable, Identifiable {
         case content = "İçerikler", schedule = "Plan", accounts = "Hesaplar"
         var id: String { rawValue }
     }
@@ -25,59 +25,68 @@ struct ClientPageView: View {
     }
 
     @Environment(\.modelContext) private var context
+    @Environment(BackendStore.self) private var backend
     @State private var tab = Tab.content
     @State private var sheet: Sheet?
     @State private var confirmDelete = false
+    @State private var isWorking = false
+    @State private var errorMessage: String?
 
     private var posts: [Post] { (client.posts ?? []).sorted { $0.createdAt > $1.createdAt } }
-    private var planned: [Post] {
-        posts.filter { $0.scheduledAt != nil }.sorted { $0.scheduledAt! < $1.scheduledAt! }
-    }
-    private var accounts: [SocialAccount] { (client.accounts ?? []).sorted { $0.connectedAt < $1.connectedAt } }
+    private var planned: [Post] { posts.filter { $0.scheduledAt != nil } }
+    private var accountCount: Int { client.accounts?.count ?? 0 }
 
     var body: some View {
-        List {
-            Section {
-                ClientLabel(client: client).font(.title2.bold())
-                if client.isArchived {
-                    Label("Bu sayfa arşivde. Yeni gönderi hazırlamak için arşivden çıkar.", systemImage: "archivebox")
-                        .foregroundStyle(.secondary)
+        PaperPage(title: client.name, subtitle: "Müşteri sayfası") {
+            Button { sheet = .newPost } label: { Label("Yeni gönderi", systemImage: "square.and.pencil") }
+                .disabled(client.isArchived)
+            Menu {
+                Button("Düzenle", systemImage: "pencil") { sheet = .edit }
+                Button(client.isArchived ? "Arşivden çıkar" : "Arşivle", systemImage: "archivebox") {
+                    run { try await backend.setArchived(client, !client.isArchived) }
                 }
-                Picker("Bölüm", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                Divider()
+                Button("Sayfayı sil…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            } label: {
+                Label("Seçenekler", systemImage: "ellipsis")
             }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(isWorking)
+        } content: {
+            if client.isArchived {
+                Label("Bu sayfa arşivde. Yeni gönderi hazırlamak için arşivden çıkar.", systemImage: "archivebox")
+                    .foregroundStyle(Paper.inkSoft).paperCard()
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                StatCard(title: "İçerik", value: posts.count, symbol: "doc.text.fill", tint: client.color.color)
+                StatCard(title: "Planlı", value: planned.count, symbol: "clock", tint: client.color.color)
+                StatCard(title: "Hesap", value: accountCount, symbol: "link", tint: client.color.color)
+            }
+            tabs
             switch tab {
-            case .content: Section { postRows(posts, empty: "Henüz içerik yok.") }
-            case .schedule: scheduleSections
-            case .accounts: accountSections
-            }
-        }
-        .navigationTitle(client.name)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { sheet = .newPost } label: { Label("Yeni gönderi", systemImage: "square.and.pencil") }
-                    .disabled(client.isArchived)
-            }
-            ToolbarItem {
-                Menu {
-                    Button("Düzenle", systemImage: "pencil") { sheet = .edit }
-                    Button(client.isArchived ? "Arşivden çıkar" : "Arşivle", systemImage: "archivebox") {
-                        client.archivedAt = client.isArchived ? nil : .now
-                        try? context.save()
-                    }
-                    Divider()
-                    Button("Sayfayı sil…", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                } label: {
-                    Label("Sayfa seçenekleri", systemImage: "ellipsis.circle")
+            case .content:
+                PaperPanel(title: "İçerikler", symbol: "doc.text") {
+                    if posts.isEmpty { Text("Henüz içerik yok.").foregroundStyle(Paper.inkSoft) }
+                    PostList(posts: posts, open: { sheet = .post($0) }, delete: delete)
                 }
+                .disabled(client.isArchived)
+            case .schedule:
+                if planned.isEmpty {
+                    Text("Planlanan içerik yok. Bir gönderiye tarih verince burada görünür.").foregroundStyle(Paper.inkSoft).paperCard()
+                }
+                ScheduleDays(posts: planned, open: { sheet = .post($0) }, delete: delete).disabled(client.isArchived)
+            case .accounts:
+                ClientAccountsView(client: client)
             }
         }
+        #if os(iOS)
+        .navigationTitle(client.name)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text("") } }
+        #endif
         .sheet(item: $sheet) { item in
             switch item {
             case .newPost: ComposerView(client: client, post: nil)
@@ -87,107 +96,61 @@ struct ClientPageView: View {
         }
         .alert("\(client.name) sayfası silinsin mi?", isPresented: $confirmDelete) {
             Button("Sil", role: .destructive) {
-                onDelete()
-                context.delete(client)
-                try? context.save()
+                run {
+                    try await backend.deleteRemote(client)
+                    onDelete()
+                    context.delete(client)
+                    try context.save()
+                }
             }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("\(accounts.count) hesap ve \(posts.count) içerik kalıcı olarak silinir. Saklamak istersen sayfayı arşivleyebilirsin.")
+            Text("\(accountCount) hesap bağlantısı ve \(posts.count) içerik kalıcı olarak silinir. Saklamak istersen sayfayı arşivleyebilirsin.")
         }
+        .errorAlert($errorMessage)
     }
 
-    @ViewBuilder private func postRows(_ posts: [Post], empty: String = "") -> some View {
-        if posts.isEmpty { Text(empty).foregroundStyle(.secondary) }
-        ForEach(posts) { post in
-            Button { sheet = .post(post) } label: { PostRow(post: post) }
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(Tab.allCases) { item in
+                Button { tab = item } label: {
+                    Text(item.rawValue).font(.subheadline.weight(.medium))
+                        .foregroundStyle(tab == item ? Paper.onSelection : Paper.onBar)
+                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                        .background { if tab == item { RoundedRectangle(cornerRadius: 11).fill(Paper.selection) } }
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
-                .disabled(client.isArchived)
-                .contextMenu {
-                    Button("Sil", systemImage: "trash", role: .destructive) {
-                        context.delete(post)
-                        try? context.save()
-                    }
-                }
-        }
-    }
-
-    @ViewBuilder private var scheduleSections: some View {
-        if planned.isEmpty {
-            Section { postRows([], empty: "Planlanan içerik yok. Bir gönderiye tarih verince burada görünür.") }
-        } else {
-            let days = Dictionary(grouping: planned) { Calendar.current.startOfDay(for: $0.scheduledAt!) }
-            ForEach(days.keys.sorted(), id: \.self) { day in
-                Section(day.formatted(.dateTime.day().month(.wide).weekday(.wide).locale(.turkish))) {
-                    postRows(days[day] ?? [])
-                }
+                .accessibilityAddTraits(tab == item ? .isSelected : [])
             }
         }
+        .padding(5)
+        .background(Paper.bar, in: .rect(cornerRadius: 15))
+        .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(Paper.barEdge) }
+        .shadow(color: Paper.shadow, radius: 6, y: 3)
     }
 
-    @ViewBuilder private var accountSections: some View {
-        Section("Bağlı hesaplar") {
-            if accounts.isEmpty { Text("Bu müşteriye henüz hesap bağlanmadı.").foregroundStyle(.secondary) }
-            ForEach(accounts) { AccountLabel(account: $0) }
-        }
-        Section {
-            ForEach(Platform.allCases) { p in
-                HStack {
-                    Label(p.displayName, systemImage: p.symbolName)
-                    Spacer()
-                    Button(p.isAvailable ? "Bağla" : "Yakında") {}.disabled(true)
-                }
-            }
-        } header: {
-            Text("Hesap bağla")
-        } footer: {
-            Text("Hesap bağlama, sunucu kurulunca açılacak.")
+    private func delete(_ post: Post) {
+        context.delete(post)
+        try? context.save()
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do { try await work() } catch { errorMessage = error.localizedDescription }
         }
     }
 }
 
-struct AccountLabel: View {
-    let account: SocialAccount
-
-    var body: some View {
-        Label("\(account.platform.displayName) · @\(account.handle)", systemImage: account.platform.symbolName)
-    }
-}
-
-struct PostRow: View {
-    let post: Post
-
-    private var status: String {
-        switch post.status {
-        case .draft: "Taslak"
-        case .scheduled: "Planlandı"
-        case .publishing: "Yayınlanıyor"
-        case .published: "Yayınlandı"
-        case .failed: "Yayınlanamadı"
+extension View {
+    func errorAlert(_ message: Binding<String?>) -> some View {
+        alert("İşlem tamamlanamadı", isPresented: Binding(get: { message.wrappedValue != nil },
+                                                          set: { if !$0 { message.wrappedValue = nil } })) {
+            Button("Tamam") {}
+        } message: {
+            Text(message.wrappedValue ?? "")
         }
     }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(post.caption.isEmpty ? "Metinsiz gönderi" : post.caption).lineLimit(2)
-            HStack(spacing: 8) {
-                Text(status)
-                if let date = post.scheduledAt {
-                    Text(date.formatted(.dateTime.day().month().hour().minute().locale(.turkish)))
-                }
-                ForEach((post.targets ?? []).sorted { $0.platformRaw < $1.platformRaw }) { target in
-                    Image(systemName: target.platform.symbolName).accessibilityLabel(target.platform.displayName)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-}
-
-extension Locale {
-    /// Arayüz metinleri şimdilik yalnızca Türkçe; tarihler de aynı dilde görünsün.
-    static let turkish = Locale(identifier: "tr_TR")
 }

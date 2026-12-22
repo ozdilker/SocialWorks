@@ -7,6 +7,8 @@ public enum KeychainStore {
     public static let service = "com.ilkerozdemir.socialworks"
     public static let geminiAccount = "gemini-api-key"
     public static let openaiAccount = "openai-api-key"
+    /// SocialWorks oturumu (sosyal hesap anahtarı değil).
+    public static let sessionAccount = "backend-session"
 
     public static func load(account: String) -> String {
         let query: [String: Any] = [

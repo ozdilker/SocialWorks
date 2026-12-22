@@ -1,4 +1,4 @@
--- SocialWorks ilk şema (taslak, henüz bir Supabase projesine uygulanmadı).
+-- SocialWorks ilk şema. Sunucuya uygulandı: bu dosyayı değiştirme, yeni migration ekle.
 -- İlke: platform erişim anahtarları yalnızca sunucuda; kullanıcı kendi satırlarını görür,
 -- anahtar tablosuna yalnızca Edge Functions (service role) erişir.
 
@@ -68,6 +68,7 @@ create table public.post_media (
   kind text not null check (kind in ('image','video')),
   position int not null default 0
 );
+create index post_media_post on public.post_media (post_id);
 
 -- client_id iki yabancı anahtarda da ortak: gönderi ile hesap aynı müşteriye ait değilse kayıt reddedilir.
 create table public.post_targets (
@@ -199,7 +200,7 @@ create policy "own posts: delete"    on public.posts for delete using (public.ca
 create policy "own media: read" on public.post_media for select
   using (exists (select 1 from public.posts p where p.id = post_id and public.can_access_client(p.client_id)));
 create policy "own targets: read" on public.post_targets for select using (public.can_access_client(client_id));
-create policy "own subscription: read" on public.subscriptions for select using (auth.uid() = user_id);
+create policy "own subscription: read" on public.subscriptions for select using ((select auth.uid()) = user_id);
 -- Yazma işlemleri Edge Functions üzerinden (enqueue-post, oauth-callback, appstore-notifications).
 
 -- Medya kovası: özel. Platformlara imzalı, süreli adres verilir.

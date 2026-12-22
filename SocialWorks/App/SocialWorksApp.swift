@@ -4,22 +4,31 @@ import SwiftData
 @main
 struct SocialWorksApp: App {
     @State private var store = SubscriptionStore()
+    @State private var backend = BackendStore()
     private let container = AppData.makeContainer()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
+                .environment(backend)
                 .task { await store.start() }
         }
         .modelContainer(container)
+        #if os(macOS)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 860)
+        #endif
 
         #if os(macOS)
         Settings {
-            SettingsView()
+            SettingsView(isSettingsWindow: true)
                 .environment(store)
-                .frame(width: 520, height: 480)
+                .environment(backend)
+                .preferredColorScheme(Paper.colorScheme)
+                .frame(width: 560, height: 640)
         }
+        .modelContainer(container)
         #endif
     }
 }

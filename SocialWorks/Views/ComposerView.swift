@@ -57,12 +57,14 @@ struct ComposerView: View {
 
     private var form: some View {
         Form {
+            Group {
             SwiftUI.Section("Müşteri") {
                 ClientLabel(client: client).font(.headline)
             }
 
             SwiftUI.Section("Metin") {
                 TextEditor(text: $caption)
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 140)
                 Text("\(caption.count) karakter").font(.caption).foregroundStyle(.secondary)
             }
@@ -122,8 +124,10 @@ struct ComposerView: View {
                     }
                 }
             }
+            }
+            .listRowBackground(Paper.card)
         }
-        .formStyle(.grouped)
+        .paperForm()
     }
 
     private func load() {
