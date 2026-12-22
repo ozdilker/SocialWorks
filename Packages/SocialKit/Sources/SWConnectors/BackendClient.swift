@@ -42,11 +42,11 @@ public struct BackendClient: Sendable {
         self.session = session
     }
 
-    /// Hesap bağlama: sunucudan platformun yetkilendirme adresini alır (tek kullanımlık state ile).
+    /// Hesap bağlama: hesap, verilen müşteri sayfasına bağlanır. Sunucudan platformun yetkilendirme adresini alır (tek kullanımlık state ile).
     /// Adres ASWebAuthenticationSession ile açılır; sunucu işi bitince socialworks://connected?platform=... adresine döner.
     /// Kullanıcı oturum anahtarı adrese konmaz, yalnızca bu istekte başlıkta gider.
-    public func startConnect(platform: Platform, userToken: String) async throws -> URL {
-        let req = try functionRequest("oauth-start", body: ["platform": platform.rawValue], userToken: userToken)
+    public func startConnect(platform: Platform, clientRemoteID: String, userToken: String) async throws -> URL {
+        let req = try functionRequest("oauth-start", body: ["platform": platform.rawValue, "client_id": clientRemoteID], userToken: userToken)
         let (data, resp) = try await session.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status),
@@ -67,20 +67,28 @@ public struct BackendClient: Sendable {
         return req
     }
 
-    /// Bir gönderiyi kuyruğa alır. scheduledAt nil ise hemen yayınlanır.
-    public func enqueue(postID: UUID, targets: [(accountRemoteID: String, caption: String)],
+    /// Bir müşterinin gönderisini kuyruğa alır. scheduledAt nil ise hemen yayınlanır.
+    /// Sunucu, hedef hesaplardan biri bu müşteriye ait değilse isteği reddeder.
+    public func enqueue(clientRemoteID: String, postID: UUID, targets: [(accountRemoteID: String, caption: String)],
                         mediaPaths: [String], scheduledAt: Date?, userToken: String) async throws {
-        var body: [String: Any] = [
-            "client_post_id": postID.uuidString,
-            "media": mediaPaths,
-            "targets": targets.map { ["account_id": $0.accountRemoteID, "caption": $0.caption] },
-        ]
-        if let scheduledAt { body["scheduled_at"] = ISO8601DateFormatter().string(from: scheduledAt) }
-        let req = try functionRequest("enqueue-post", body: body, userToken: userToken)
+        let req = try enqueueRequest(clientRemoteID: clientRemoteID, postID: postID, targets: targets,
+                                     mediaPaths: mediaPaths, scheduledAt: scheduledAt, userToken: userToken)
         let (data, resp) = try await session.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw BackendError.http(status, String(decoding: data.prefix(300), as: UTF8.self))
         }
+    }
+
+    func enqueueRequest(clientRemoteID: String, postID: UUID, targets: [(accountRemoteID: String, caption: String)],
+                        mediaPaths: [String], scheduledAt: Date?, userToken: String) throws -> URLRequest {
+        var body: [String: Any] = [
+            "client_id": clientRemoteID,
+            "local_post_id": postID.uuidString,
+            "media": mediaPaths,
+            "targets": targets.map { ["account_id": $0.accountRemoteID, "caption": $0.caption] },
+        ]
+        if let scheduledAt { body["scheduled_at"] = ISO8601DateFormatter().string(from: scheduledAt) }
+        return try functionRequest("enqueue-post", body: body, userToken: userToken)
     }
 }

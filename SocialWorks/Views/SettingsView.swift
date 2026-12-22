@@ -40,7 +40,7 @@ struct PaywallView: View {
             VStack(spacing: 8) {
                 Image(systemName: "square.stack.3d.up").font(.largeTitle)
                 Text("SocialWorks Pro").font(.title.bold())
-                Text("Tüm hesaplarına tek yerden, tek dokunuşla paylaş.")
+                Text("Tüm müşterilerinin hesaplarını tek yerden yönet.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             .padding()

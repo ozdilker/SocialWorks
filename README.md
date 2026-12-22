@@ -1,13 +1,13 @@
 # SocialWorks
 
-Birden fazla sosyal medya hesabını tek yerden yöneten, görsel/video gönderi hazırlayıp tek dokunuşla
-birden çok platformda paylaşan macOS, iOS ve iPadOS uygulaması. App Store'da aylık abonelikle satılacak.
+Sosyal medya yöneticilerinin müşterilerini tek yerden yönettiği macOS, iOS ve iPadOS uygulaması. Her müşterinin
+ayrı bir sayfası vardır; hesapları, içerikleri ve planı o sayfaya aittir. App Store'da aylık abonelikle satılacak.
 
 Plan: [SocialWorks – Mimari ve Yol Haritası Planı](https://claude.ai/artifact/4J7oJunumJpyX7E1XvwA4D)
 
 ## Durum (v0.1, iskelet)
 
-- SwiftUI multiplatform uygulama: Oluştur, Takvim, Hesaplar, Ayarlar ekranları (iskelet)
+- SwiftUI multiplatform uygulama: müşteri sayfaları (içerikler, plan, hesaplar), gönderi taslağı, Ayarlar; ortak takvim henüz boş
 - `Packages/SocialKit`:
   - `SWCore`: platformlar, içerik kuralları, yayın öncesi kontrol, SwiftData modelleri (testli)
   - `SWAI`: `AIProvider` protokolü, Apple Intelligence (Foundation Models) sağlayıcısı
@@ -39,7 +39,13 @@ swift test --package-path Packages/SocialKit
 xcodebuild -project SocialWorks.xcodeproj -scheme SocialWorks -destination 'platform=macOS' CODE_SIGN_IDENTITY=- test
 ```
 
+Örnek müşterilerle denemek için uygulamayı `-demoData` argümanıyla başlat (yalnızca Debug; veri diske yazılmaz).
+
+Veritabanı şemasının testleri: `node supabase/tests/clients.mjs` (kurulum dosyanın başında).
+
 ## İlkeler
+
+- Her hesap ve gönderi bir müşteriye aittir; başka müşterinin hesabına paylaşım hem uygulamada hem veritabanında reddedilir.
 
 - Platform erişim anahtarları cihaza gelmez; yayın her zaman sunucudan yapılır.
 - Kullanıcının kendi yapay zeka anahtarı (BYOK) yalnızca cihazın anahtar zincirinde durur.

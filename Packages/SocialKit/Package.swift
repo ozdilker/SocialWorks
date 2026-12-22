@@ -25,6 +25,7 @@ let package = Package(
         // Görsel karelerden Reels videosu (AVFoundation) ve müzik ekleme.
         .target(name: "SWMedia"),
         .testTarget(name: "SWCoreTests", dependencies: ["SWCore"]),
+        .testTarget(name: "SWConnectorsTests", dependencies: ["SWConnectors"]),
         .testTarget(name: "SWPublishingTests", dependencies: ["SWPublishing", "SWMedia"]),
         .testTarget(name: "SWMediaTests", dependencies: ["SWMedia"]),
     ],

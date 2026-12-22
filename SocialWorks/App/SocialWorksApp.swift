@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftData
-import SWCore
 
 @main
 struct SocialWorksApp: App {
     @State private var store = SubscriptionStore()
+    private let container = AppData.makeContainer()
 
     var body: some Scene {
         WindowGroup {
@@ -12,7 +12,7 @@ struct SocialWorksApp: App {
                 .environment(store)
                 .task { await store.start() }
         }
-        .modelContainer(for: SocialSchema.models)
+        .modelContainer(container)
 
         #if os(macOS)
         Settings {
