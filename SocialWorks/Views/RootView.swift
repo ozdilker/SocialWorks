@@ -10,7 +10,9 @@ enum Destination: Hashable {
 struct RootView: View {
     @Query(sort: \Client.createdAt) private var clients: [Client]
     @Environment(BackendStore.self) private var backend
+    @Environment(SubscriptionStore.self) private var store
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -35,9 +37,22 @@ struct RootView: View {
         .sheet(isPresented: $isAddingClient) {
             ClientEditorView(client: nil) { selection = .client($0.id) }
         }
-        .task {
-            // Açılışta sessizce eşitle; çevrimdışıyken cihazdaki veriyle devam edilir.
-            if backend.isSignedIn { try? await backend.sync(context) }
+        .task(id: SyncTrigger(isActive: scenePhase != .background, pulse: backend.pulse, user: backend.session?.userID)) {
+            await follow()
+        }
+        .onChange(of: backend.session?.userID) { Task { try? await store.report(to: backend) } }
+    }
+
+    private struct SyncTrigger: Equatable { let isActive: Bool, pulse: Int, user: UUID? }
+
+    /// Uygulama açıkken sunucuyla sessizce eşitler; paylaşım sürerken sık, diğer zamanlarda seyrek.
+    /// Çevrimdışıyken cihazdaki veriyle devam edilir.
+    private func follow() async {
+        while !Task.isCancelled, scenePhase != .background, backend.isSignedIn {
+            try? await backend.sync(context)
+            let posts = (try? context.fetch(FetchDescriptor<Post>())) ?? []
+            let isBusy = posts.contains { $0.status == .publishing || ($0.status == .scheduled && ($0.scheduledAt ?? .distantFuture) < .now + 60) }
+            try? await Task.sleep(for: .seconds(isBusy ? 5 : 60))
         }
     }
 

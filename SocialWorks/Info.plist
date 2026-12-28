@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>tr</string>
 	<key>CFBundleDisplayName</key>
 	<string>SocialWorks</string>
 	<key>CFBundleExecutable</key>
@@ -35,8 +35,6 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.social-networking</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SocialWorks needs access to your photos to add them to your posts.</string>
 	<key>SWBackendKey</key>
 	<string>sb_publishable_50pWBoEhunHWdZKXrhRlKQ_2fkvdPkJ</string>
 	<key>SWBackendURL</key>

@@ -90,7 +90,7 @@ struct ClientPageView: View {
         .sheet(item: $sheet) { item in
             switch item {
             case .newPost: ComposerView(client: client, post: nil)
-            case .post(let post): ComposerView(client: client, post: post)
+            case .post(let post): PostSheet(post: post)
             case .edit: ClientEditorView(client: client)
             }
         }
@@ -105,7 +105,7 @@ struct ClientPageView: View {
             }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("\(accountCount) hesap bağlantısı ve \(posts.count) içerik kalıcı olarak silinir. Saklamak istersen sayfayı arşivleyebilirsin.")
+            Text("\(accountCount) hesap bağlantısı ve \(posts.count) içerik kalıcı olarak silinir; planlı gönderiler paylaşılmaz. Saklamak istersen sayfayı arşivleyebilirsin.")
         }
         .errorAlert($errorMessage)
     }
@@ -131,8 +131,7 @@ struct ClientPageView: View {
     }
 
     private func delete(_ post: Post) {
-        context.delete(post)
-        try? context.save()
+        run { try await backend.delete(post, context: context) }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

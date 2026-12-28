@@ -18,6 +18,7 @@ struct ClientAccountsView: View {
     @State private var choice: PageChoice?
     @State private var removing: SocialAccount?
     @State private var errorMessage: String?
+    @State private var showPaywall = false
 
     private var accounts: [SocialAccount] { (client.accounts ?? []).sorted { $0.connectedAt < $1.connectedAt } }
 
@@ -26,8 +27,17 @@ struct ClientAccountsView: View {
             if accounts.isEmpty { Text("Bu müşteriye henüz hesap bağlanmadı.").foregroundStyle(Paper.inkSoft) }
             ForEach(accounts) { account in
                 HStack {
-                    AccountLabel(account: account)
+                    VStack(alignment: .leading, spacing: 3) {
+                        AccountLabel(account: account)
+                        if account.needsReconnect {
+                            Text("Bağlantının süresi doldu. Yeniden bağla.").font(.caption).foregroundStyle(ClientColor.red.color)
+                        }
+                    }
                     Spacer()
+                    if account.needsReconnect {
+                        Button("Yeniden bağla") { connect(account.platform) }.buttonStyle(PaperButtonStyle(prominent: true))
+                            .disabled(connecting != nil || client.isArchived)
+                    }
                     Button("Kaldır") { removing = account }.buttonStyle(.plain).foregroundStyle(ClientColor.red.color)
                 }
                 .foregroundStyle(Paper.ink)
@@ -54,6 +64,7 @@ struct ClientAccountsView: View {
         .sheet(item: $pendingSignIn) { platform in
             SignInView { connect(platform) }
         }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
         .confirmationDialog("Hangi Sayfa \(client.name) müşterisine ait?", isPresented: Binding(
             get: { choice != nil }, set: { if !$0 { choice = nil } }), titleVisibility: .visible, presenting: choice) { choice in
             ForEach(choice.options) { page in
@@ -90,6 +101,8 @@ struct ClientAccountsView: View {
                 if syncing { try await backend.sync(context) }
             } catch ASWebAuthenticationSessionError.canceledLogin {
                 // Kullanıcı pencereyi kapattı.
+            } catch BackendError.rejected("subscription_required") {
+                showPaywall = true
             } catch {
                 errorMessage = error.localizedDescription
             }

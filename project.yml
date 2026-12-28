@@ -11,7 +11,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
@@ -40,7 +40,8 @@ targets:
       path: SocialWorks/Info.plist
       properties:
         CFBundleDisplayName: SocialWorks
-        CFBundleDevelopmentRegion: en
+        # Arayüz şimdilik yalnızca Türkçe. İngilizce String Catalog eklenince en olacak.
+        CFBundleDevelopmentRegion: tr
         LSApplicationCategoryType: public.app-category.social-networking
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -51,7 +52,6 @@ targets:
         # Sunucu adresi ve herkese açık (publishable) anahtar; gizli değildir, erişimi RLS korur.
         SWBackendURL: https://naoxzuxiifrnhfaerldr.supabase.co
         SWBackendKey: sb_publishable_50pWBoEhunHWdZKXrhRlKQ_2fkvdPkJ
-        NSPhotoLibraryUsageDescription: SocialWorks needs access to your photos to add them to your posts.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
@@ -76,6 +76,8 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - SocialWorksTests
+      - path: Config/SocialWorks.storekit
+        buildPhase: resources
     dependencies:
       - target: SocialWorks
     settings:
@@ -85,6 +87,9 @@ targets:
         "TEST_HOST[sdk=macosx*]": $(BUILT_PRODUCTS_DIR)/SocialWorks.app/Contents/MacOS/SocialWorks
 schemes:
   SocialWorks:
+    run:
+      # Abonelik ekranı, App Store Connect ürünleri açılana kadar bu yerel ürünlerle denenir.
+      storeKitConfiguration: Config/SocialWorks.storekit
     build:
       targets:
         SocialWorks: all

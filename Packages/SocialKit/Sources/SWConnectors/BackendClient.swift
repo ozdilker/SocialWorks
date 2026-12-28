@@ -31,7 +31,7 @@ public enum BackendError: LocalizedError, Equatable {
         case .notSignedIn: "Bu işlem için giriş yapmalısın."
         case .rejected(let code):
             switch code {
-            case "subscription_required": "Müşteri sayfasını sunucuda açmak için etkin bir abonelik gerekiyor."
+            case "subscription_required": "Hesap bağlamak ve paylaşmak için etkin bir abonelik gerekiyor."
             case "client_limit_reached": "Paketindeki müşteri sayısı doldu. Bir sayfayı arşivle ya da paketini yükselt."
             case "client_not_found": "Bu müşteri sayfası sunucuda bulunamadı. Yeniden dene."
             case "account_in_other_client": "Bu hesap başka bir müşterinin sayfasına bağlı. Önce oradan kaldır."
@@ -41,6 +41,12 @@ public enum BackendError: LocalizedError, Equatable {
             case "no_channel": "Bu Google hesabında YouTube kanalı bulunamadı."
             case "state_expired", "choice_expired": "Bağlantının süresi doldu. Yeniden dene."
             case "denied": "Bağlantıya izin verilmedi."
+            case "account_not_found": "Seçilen hesaplardan biri sunucuda bulunamadı. Hesabı yeniden bağla."
+            case "media_missing": "Gönderinin dosyaları sunucuda bulunamadı. Yeniden dene."
+            case "Payload too large": "Dosya sunucunun kabul ettiği boyuttan büyük. Daha kısa bir video seç."
+            case "already_publishing": "Bu gönderinin paylaşımı başladı; artık değiştirilemez."
+            case "post_not_found": "Bu gönderi sunucuda bulunamadı."
+            case "subscription_in_use": "Bu abonelik başka bir SocialWorks hesabında kullanılıyor."
             case "provider_disabled", "validation_failed": "Apple ile giriş sunucuda henüz açılmadı."
             default: "Sunucu isteği tamamlayamadı (\(code))."
             }
@@ -53,6 +59,7 @@ public struct AuthSession: Codable, Sendable, Equatable {
     public var accessToken: String
     public var refreshToken: String
     public var expiresAt: Date
+    public var userID: UUID
 
     public var needsRefresh: Bool { expiresAt.timeIntervalSinceNow < 60 }
 }
@@ -60,6 +67,37 @@ public struct AuthSession: Codable, Sendable, Equatable {
 public struct PageOption: Decodable, Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String
+}
+
+/// Sunucunun bildiği abonelik. Paylaşım ve müşteri sınırı buna göre işler.
+public struct RemoteSubscription: Decodable, Sendable, Equatable {
+    public var productId: String
+    public var status: String
+    public var expiresAt: String?
+    public var isActive: Bool { status == "active" || status == "in_grace_period" }
+}
+
+/// Kuyruğa alınacak gönderi.
+public struct QueuedPost: Sendable {
+    public struct Media: Sendable {
+        public var path: String, kind: String, position: Int, platform: String?
+        public init(path: String, kind: String, position: Int, platform: String?) {
+            self.path = path; self.kind = kind; self.position = position; self.platform = platform
+        }
+    }
+
+    public var clientRemoteID: String
+    public var postID: UUID
+    public var kind: PublishKind = .feed
+    public var title = ""
+    public var privacy: PostPrivacy = .public
+    public var madeForKids = false
+    /// nil ise hemen yayınlanır.
+    public var scheduledAt: Date?
+    public var media: [Media] = []
+    public var targets: [(accountRemoteID: String, caption: String)] = []
+
+    public init(clientRemoteID: String, postID: UUID) { self.clientRemoteID = clientRemoteID; self.postID = postID }
 }
 
 /// Hesap bağlama akışının sonucu (`socialworks://connected?...`).
@@ -107,10 +145,13 @@ public struct BackendClient: Sendable {
     }
 
     private func token(grant: String, body: [String: Any]) async throws -> AuthSession {
-        struct Response: Decodable { var accessToken: String; var refreshToken: String; var expiresIn: Double }
+        struct Response: Decodable {
+            struct User: Decodable { var id: UUID }
+            var accessToken: String, refreshToken: String, expiresIn: Double, user: User
+        }
         let data = try await send(request("auth/v1/token", method: "POST", query: ["grant_type": grant], body: body))
         let r = try Self.decoder.decode(Response.self, from: data)
-        return AuthSession(accessToken: r.accessToken, refreshToken: r.refreshToken, expiresAt: .now + r.expiresIn)
+        return AuthSession(accessToken: r.accessToken, refreshToken: r.refreshToken, expiresAt: .now + r.expiresIn, userID: r.user.id)
     }
 
     // MARK: Müşteri sayfaları
@@ -145,7 +186,7 @@ public struct BackendClient: Sendable {
 
     public func accounts(userToken: String) async throws -> [RemoteAccount] {
         try Self.decoder.decode([RemoteAccount].self, from: await send(
-            request("rest/v1/social_accounts", query: ["select": "id,client_id,platform,handle,display_name", "order": "created_at"],
+            request("rest/v1/social_accounts", query: ["select": "id,client_id,platform,handle,display_name,status", "order": "created_at"],
                     userToken: userToken)))
     }
 
@@ -177,24 +218,79 @@ public struct BackendClient: Sendable {
 
     // MARK: Yayın
 
-    /// Bir müşterinin gönderisini kuyruğa alır. scheduledAt nil ise hemen yayınlanır.
-    /// Sunucu, hedef hesaplardan biri bu müşteriye ait değilse isteği reddeder.
-    public func enqueue(clientRemoteID: String, postID: UUID, targets: [(accountRemoteID: String, caption: String)],
-                        mediaPaths: [String], scheduledAt: Date?, userToken: String) async throws {
-        _ = try await send(enqueueRequest(clientRemoteID: clientRemoteID, postID: postID, targets: targets,
-                                          mediaPaths: mediaPaths, scheduledAt: scheduledAt, userToken: userToken))
+    /// Dosyayı kullanıcının kendi klasörüne yükler ve depodaki yolunu döndürür.
+    public func upload(_ file: URL, contentType: String, postID: UUID, session auth: AuthSession) async throws -> String {
+        let path = "\(auth.userID.uuidString.lowercased())/\(postID.uuidString.lowercased())/\(UUID().uuidString.lowercased()).\(file.pathExtension)"
+        var req = try request("storage/v1/object/media/\(path)", method: "POST", userToken: auth.accessToken)
+        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 120
+        try Self.check(await session.upload(for: req, fromFile: file))
+        return path
     }
 
-    func enqueueRequest(clientRemoteID: String, postID: UUID, targets: [(accountRemoteID: String, caption: String)],
-                        mediaPaths: [String], scheduledAt: Date?, userToken: String) throws -> URLRequest {
+    /// Bir müşterinin gönderisini kuyruğa alır. Sunucu, hedef hesaplardan biri bu müşteriye ait değilse isteği reddeder.
+    public func enqueue(_ post: QueuedPost, userToken: String) async throws {
+        _ = try await send(enqueueRequest(post, userToken: userToken))
+    }
+
+    func enqueueRequest(_ post: QueuedPost, userToken: String) throws -> URLRequest {
         var body: [String: Any] = [
-            "client_id": clientRemoteID,
-            "local_post_id": postID.uuidString,
-            "media": mediaPaths,
-            "targets": targets.map { ["account_id": $0.accountRemoteID, "caption": $0.caption] },
+            "client_id": post.clientRemoteID,
+            "local_post_id": post.postID.uuidString,
+            "kind": post.kind.rawValue,
+            "title": post.title,
+            "privacy": post.privacy.rawValue,
+            "made_for_kids": post.madeForKids,
+            "media": post.media.map { m in
+                var item: [String: Any] = ["path": m.path, "kind": m.kind, "position": m.position]
+                item["platform"] = m.platform
+                return item
+            },
+            "targets": post.targets.map { ["account_id": $0.accountRemoteID, "caption": $0.caption] },
         ]
-        if let scheduledAt { body["scheduled_at"] = ISO8601DateFormatter().string(from: scheduledAt) }
-        return try request("functions/v1/enqueue-post", method: "POST", body: body, userToken: userToken)
+        if let date = post.scheduledAt { body["scheduled_at"] = date.formatted(.iso8601) }
+        return try request("functions/v1/publish/enqueue", method: "POST", body: body, userToken: userToken)
+    }
+
+    public enum PostAction: String, Sendable {
+        /// Yayını başlamamış gönderiyi kuyruktan çıkarır.
+        case cancel
+        /// Sonuçlanmış gönderinin kaydını siler; platformdaki paylaşıma dokunmaz.
+        case forget
+        /// Başarısız hedefleri yeniden dener.
+        case retry
+    }
+
+    public func perform(_ action: PostAction, postID: UUID, userToken: String) async throws {
+        _ = try await send(request("functions/v1/publish/\(action.rawValue)", method: "POST",
+                                   body: ["local_post_id": postID.uuidString], userToken: userToken))
+    }
+
+    public static let postPageSize = 500
+
+    public func posts(userToken: String) async throws -> [RemotePost] {
+        let columns = "local_post_id,client_id,scheduled_at,created_at,kind,title,privacy,made_for_kids,post_media(position),"
+            + "post_targets(account_id,caption,status,error_code,last_error,permalink,published_at)"
+        return try Self.decoder.decode([RemotePost].self, from: await send(
+            request("rest/v1/posts", query: ["select": columns, "order": "created_at.desc", "limit": "\(Self.postPageSize)"], userToken: userToken)))
+    }
+
+    // MARK: Abonelik ve hesap
+
+    public func subscription(userToken: String) async throws -> RemoteSubscription? {
+        try Self.decoder.decode([RemoteSubscription].self, from: await send(
+            request("rest/v1/subscriptions", query: ["select": "product_id,status,expires_at"], userToken: userToken))).first
+    }
+
+    /// App Store'un imzaladığı işlemleri sunucuya bildirir; imzayı sunucu doğrular.
+    public func verify(transactions: [String], userToken: String) async throws {
+        _ = try await send(request("functions/v1/appstore/verify", method: "POST", body: ["transactions": transactions], userToken: userToken))
+    }
+
+    /// Kullanıcıyı, müşteri sayfalarını, kuyruğu ve platform anahtarlarını kalıcı olarak siler.
+    public func deleteUser(authorizationCode: String?, userToken: String) async throws {
+        _ = try await send(request("functions/v1/account/delete", method: "POST",
+                                   body: authorizationCode.map { ["authorization_code": $0] } ?? [:], userToken: userToken))
     }
 
     // MARK: HTTP
@@ -221,10 +317,15 @@ public struct BackendClient: Sendable {
     }
 
     private func send(_ request: URLRequest) async throws -> Data {
-        let (data, response) = try await session.data(for: request)
+        let result = try await session.data(for: request)
+        try Self.check(result)
+        return result.0
+    }
+
+    private static func check(_ result: (Data, URLResponse)) throws {
+        let (data, response) = result
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw Self.error(status: status, body: data) }
-        return data
+        guard (200..<300).contains(status) else { throw error(status: status, body: data) }
     }
 
     /// Neden kodu yanıtın türüne göre farklı alanda gelir: kendi fonksiyonlarımız `error`,

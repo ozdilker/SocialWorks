@@ -20,10 +20,11 @@ public struct RemoteAccount: Decodable, Sendable, Equatable {
     public var platform: String
     public var handle: String
     public var displayName: String
+    public var status: String
 
-    public init(id: String, clientId: String, platform: String, handle: String, displayName: String) {
+    public init(id: String, clientId: String, platform: String, handle: String, displayName: String, status: String = "active") {
         self.id = id; self.clientId = clientId; self.platform = platform
-        self.handle = handle; self.displayName = displayName
+        self.handle = handle; self.displayName = displayName; self.status = status
     }
 }
 
@@ -61,20 +62,24 @@ public enum RemoteSync {
             }
             account.handle = remote.handle
             account.displayName = remote.displayName
+            account.needsReconnect = remote.status != "active"
             present.insert(remote.id)
         }
         for remote in remoteAccounts where !present.contains(remote.id) {
             guard let client = byRemoteID[remote.clientId], let platform = Platform(rawValue: remote.platform) else { continue }
-            context.insert(SocialAccount(client: client, platform: platform, handle: remote.handle,
-                                         displayName: remote.displayName, remoteID: remote.id))
+            let account = SocialAccount(client: client, platform: platform, handle: remote.handle,
+                                        displayName: remote.displayName, remoteID: remote.id)
+            account.needsReconnect = remote.status != "active"
+            context.insert(account)
         }
         try context.save()
     }
 
-    /// Hesabı ve taslaklardaki hedeflerini siler.
+    /// Hesabı ve paylaşılmamış gönderilerdeki hedeflerini siler. Paylaşılmış gönderinin sonucu ve bağlantısı kalır.
     public static func remove(_ account: SocialAccount, in context: ModelContext) throws {
         let id = account.id
-        for target in try context.fetch(FetchDescriptor<PostTarget>(predicate: #Predicate { $0.accountID == id })) {
+        for target in try context.fetch(FetchDescriptor<PostTarget>(predicate: #Predicate { $0.accountID == id }))
+        where target.status != .published {
             context.delete(target)
         }
         context.delete(account)

@@ -29,9 +29,10 @@ public enum MediaPrep {
 
     /// Instagram akışı için: ilk görselin oranı sınır içine çekilir, hepsi o orana kenar boşluğuyla
     /// sığdırılır (kırpma yok). Zaten uygunsa dosyaya dokunulmaz.
-    public static func fitForInstagramFeed(_ images: [Data]) -> [Data] {
+    /// `ratio`: kaydırmalı gönderinin ilk öğesi videoysa onun oranı.
+    public static func fitForInstagramFeed(_ images: [Data], ratio: CGFloat? = nil) -> [Data] {
         guard let first = images.first, let s = size(of: first), s.height > 0 else { return images }
-        let target = min(max(s.width / s.height, feedRatios.lowerBound), feedRatios.upperBound)
+        let target = min(max(ratio ?? s.width / s.height, feedRatios.lowerBound), feedRatios.upperBound)
         return images.map { data in
             guard let sz = size(of: data), abs(sz.width / sz.height - target) > 0.005,
                   let src = CGImageSourceCreateWithData(data as CFData, nil),
@@ -77,6 +78,22 @@ public enum MediaPrep {
             throw PublishError.invalid("Video dönüştürülemedi: \(export.error?.localizedDescription ?? "bilinmeyen hata")")
         }
         return (try Data(contentsOf: out), seconds)
+    }
+
+    /// MOV/MP4 → `output` konumunda H.264 MP4. `maxBytes` aşılırsa daha düşük çözünürlük denenir.
+    public static func exportMP4(from url: URL, to output: URL, maxBytes: Int) async throws {
+        let asset = AVURLAsset(url: url)
+        for preset in [AVAssetExportPreset1920x1080, AVAssetExportPreset1280x720, AVAssetExportPreset960x540] {
+            guard let export = AVAssetExportSession(asset: asset, presetName: preset) else { continue }
+            export.shouldOptimizeForNetworkUse = true
+            export.metadataItemFilter = .forSharing() // Konum bilgisi paylaşılmaz.
+            try? FileManager.default.removeItem(at: output)
+            try await export.export(to: output, as: .mp4)
+            let bytes = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            if bytes <= maxBytes { return }
+        }
+        try? FileManager.default.removeItem(at: output)
+        throw PublishError.invalid("Video, düşük çözünürlükte bile \(maxBytes / 1_000_000) MB sınırını aşıyor. Daha kısa bir video seç.")
     }
 
     public static func temporaryFile(_ data: Data, ext: String) -> URL? {

@@ -6,13 +6,22 @@ import Testing
     let backend = BackendClient(config: BackendConfig(projectURL: URL(string: "https://example.test")!, publishableKey: "pk"))
 
     @Test func enqueueCarriesClientAndLocalPostID() throws {
-        let post = UUID()
-        let req = try backend.enqueueRequest(clientRemoteID: "client-1", postID: post, targets: [("acc-1", "Merhaba")],
-                                             mediaPaths: [], scheduledAt: nil, userToken: "t")
-        let body = try #require(JSONSerialization.jsonObject(with: req.httpBody ?? Data()) as? [String: Any])
-        #expect(body["client_id"] as? String == "client-1")
-        #expect(body["local_post_id"] as? String == post.uuidString)
-        #expect(body["scheduled_at"] == nil)
+        var post = QueuedPost(clientRemoteID: "client-1", postID: UUID())
+        post.targets = [("acc-1", "Merhaba")]
+        post.media = [.init(path: "u/1.jpg", kind: "image", position: 0, platform: nil),
+                      .init(path: "u/2.jpg", kind: "image", position: 0, platform: "instagram")]
+        func body() throws -> [String: Any] {
+            let request = try backend.enqueueRequest(post, userToken: "t")
+            #expect(request.url?.path() == "/functions/v1/publish/enqueue")
+            return try #require(JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any])
+        }
+        let now = try body()
+        #expect(now["client_id"] as? String == "client-1")
+        #expect(now["local_post_id"] as? String == post.postID.uuidString)
+        #expect(now["scheduled_at"] == nil)
+        #expect((now["media"] as? [[String: Any]])?.map { $0["platform"] as? String } == [nil, "instagram"])
+        post.scheduledAt = Date(timeIntervalSince1970: 0)
+        #expect(try body()["scheduled_at"] as? String == "1970-01-01T00:00:00Z")
     }
 
     @Test func tokenGoesInHeaderNotURL() throws {

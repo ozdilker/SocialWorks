@@ -40,6 +40,8 @@ public final class SocialAccount {
     /// Sunucudaki social_accounts.id
     public var remoteID: String = ""
     public var connectedAt: Date = Date()
+    /// Platform izni geçersiz oldu; kullanıcı hesabı yeniden bağlamalı.
+    public var needsReconnect: Bool = false
     public private(set) var client: Client?
 
     public var platform: Platform {
@@ -66,17 +68,43 @@ public enum PostError: LocalizedError, Equatable {
     public var errorDescription: String? { "Seçilen hesaplardan biri bu müşteriye ait değil." }
 }
 
+/// Gönderiye eklenmiş, yayına hazır (JPEG/MP4) dosya. Dosyalar uygulamanın medya klasöründedir.
+public struct MediaItem: Codable, Sendable, Equatable, Identifiable {
+    public var id: UUID
+    public var fileName: String
+    public var kind: MediaInfo.Kind
+    public var width: Int
+    public var height: Int
+    public var durationSeconds: Double?
+
+    public init(id: UUID = UUID(), fileName: String, kind: MediaInfo.Kind, width: Int, height: Int, durationSeconds: Double? = nil) {
+        self.id = id; self.fileName = fileName; self.kind = kind
+        self.width = width; self.height = height; self.durationSeconds = durationSeconds
+    }
+
+    public var info: MediaInfo { MediaInfo(kind: kind, width: width, height: height, durationSeconds: durationSeconds) }
+}
+
 /// Tek bir gönderi: ortak metin ve medya, platform başına hedefler.
 @Model
 public final class Post {
     public var id: UUID = UUID()
     public var createdAt: Date = Date()
     public var caption: String = ""
-    /// Uygulama belgeler klasöründeki medya dosya adları.
-    public var mediaFileNames: [String] = []
+    /// `media` dizisinin JSON karşılığı.
+    private var mediaData: Data?
+    /// Başka cihazda hazırlanan gönderide dosyalar bu cihazda yoktur; yalnızca sayısı bilinir.
+    public var remoteMediaCount: Int = 0
+    public var kindRaw: String = PublishKind.feed.rawValue
+    /// YouTube başlığı, görünürlüğü ve çocuk içeriği beyanı.
+    public var title: String = ""
+    public var privacyRaw: String = PostPrivacy.public.rawValue
+    public var madeForKids: Bool = false
+    /// Taslak dışındaki durumlar sunucudan gelir (bkz. `PostSync`).
     public var statusRaw: String = PostStatus.draft.rawValue
     /// Planlanan yayın zamanı. Kuyruğa alınana kadar durum taslak kalır.
     public var scheduledAt: Date?
+    public var publishedAt: Date?
     /// Gönderinin müşterisi oluşturulduktan sonra değişmez.
     public private(set) var client: Client?
     @Relationship(deleteRule: .cascade, inverse: \PostTarget.post)
@@ -86,6 +114,27 @@ public final class Post {
         get { PostStatus(rawValue: statusRaw) ?? .draft }
         set { statusRaw = newValue.rawValue }
     }
+
+    public var media: [MediaItem] {
+        get { mediaData.flatMap { try? JSONDecoder().decode([MediaItem].self, from: $0) } ?? [] }
+        set { mediaData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+
+    public var kind: PublishKind {
+        get { PublishKind(rawValue: kindRaw) ?? .feed }
+        set { kindRaw = newValue.rawValue }
+    }
+
+    public var privacy: PostPrivacy {
+        get { PostPrivacy(rawValue: privacyRaw) ?? .public }
+        set { privacyRaw = newValue.rawValue }
+    }
+
+    /// Dosyaları bu cihazda olmayan gönderi yeniden hazırlanamaz.
+    public var isMissingMedia: Bool { remoteMediaCount > 0 && mediaData == nil }
+
+    /// Hesapların bir kısmında paylaşıldı, bir kısmında paylaşılamadı.
+    public var isPartlyPublished: Bool { status == .failed && (targets ?? []).contains { $0.status == .published } }
 
     public init(client: Client, caption: String = "") {
         self.caption = caption
@@ -117,10 +166,20 @@ public final class PostTarget {
     public var captionOverride: String = ""
     public var statusRaw: String = PostStatus.draft.rawValue
     public var permalink: String = ""
+    /// Sunucudaki hata kodu ve platformun açıklaması (bkz. `PublishProblem`).
+    public var errorCode: String = ""
     public var errorMessage: String = ""
     public var post: Post?
 
     public var platform: Platform { Platform(rawValue: platformRaw) ?? .instagram }
+
+    public var status: PostStatus {
+        get { PostStatus(rawValue: statusRaw) ?? .draft }
+        set { statusRaw = newValue.rawValue }
+    }
+
+    /// Bu hesapta paylaşılacak metin.
+    public var caption: String { captionOverride.isEmpty ? post?.caption ?? "" : captionOverride }
 
     /// Yalnızca `Post.setTargets` üzerinden oluşturulur; müşteri denetimi orada.
     init(account: SocialAccount) {

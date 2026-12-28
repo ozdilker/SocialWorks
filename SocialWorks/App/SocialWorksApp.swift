@@ -12,7 +12,7 @@ struct SocialWorksApp: App {
             RootView()
                 .environment(store)
                 .environment(backend)
-                .task { await store.start() }
+                .task { await store.start(backend) }
         }
         .modelContainer(container)
         #if os(macOS)

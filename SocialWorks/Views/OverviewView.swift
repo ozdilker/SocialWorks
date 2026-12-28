@@ -19,11 +19,12 @@ struct OverviewView: View {
 
     private struct Slice: Identifiable { let id: String; let count: Int; let color: Color }
     private var slices: [Slice] {
-        let published = posts.filter { $0.status == .published }.count
-        let planned = posts.filter { $0.status != .published && $0.scheduledAt != nil }.count
-        return [Slice(id: "Yayınlanan", count: published, color: Paper.chart[0]),
-                Slice(id: "Tarihi belli", count: planned, color: Paper.chart[1]),
-                Slice(id: "Tarihsiz taslak", count: posts.count - published - planned, color: Paper.chart[2])]
+        func count(_ statuses: PostStatus...) -> Int { posts.filter { statuses.contains($0.status) }.count }
+        let failed = count(.failed)
+        return [Slice(id: "Paylaşılan", count: count(.published), color: Paper.chart[0]),
+                Slice(id: "Planlı", count: count(.scheduled, .publishing), color: Paper.chart[1]),
+                Slice(id: "Taslak", count: count(.draft), color: Paper.chart[2])]
+            + (failed > 0 ? [Slice(id: "Paylaşılamayan", count: failed, color: Paper.inkSoft)] : [])
     }
 
     private struct Week: Identifiable { let id: Int; let label: String; let count: Int }

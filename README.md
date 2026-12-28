@@ -5,17 +5,27 @@ ayrı bir sayfası vardır; hesapları, içerikleri ve planı o sayfaya aittir. 
 
 Plan: [SocialWorks – Mimari ve Yol Haritası Planı](https://claude.ai/artifact/4J7oJunumJpyX7E1XvwA4D)
 
-## Durum (v0.1, iskelet)
+## Durum (v1.0, yayın öncesi)
 
-- SwiftUI multiplatform uygulama: genel bakış, müşteri sayfaları (içerikler, plan, hesaplar), ortak takvim, gönderi taslağı, Ayarlar
-- Üç tema (Gün batımı, Gece, Dalgalar); Ayarlar'dan seçilir. Renkler `SocialWorks/Design/AppTheme.swift` içinde, manzaralar kodla çizilir
-- Apple ile giriş ve hesap bağlama (sunucu kurulumu: `supabase/README.md`)
+- Gönderi hazırlama: görsel ve video ekleme, hesap başına ayrı metin, gönderi/hikâye/Reels, YouTube başlığı ve gizliliği
+- **Şimdi paylaş** ve **Zamanla**: yayını sunucu yapar, uygulama kapalı olsa da sürer; sonuç hesap hesap görünür, başarısız olan yeniden denenir
+- Müşteri sayfaları, ortak takvim, genel bakış, üç tema (Gün batımı, Gece, Dalgalar)
+- Apple ile giriş, hesap bağlama, hesap silme, uygulama içi gizlilik politikası (`docs/gizlilik.md`)
+- StoreKit 2 abonelikleri; kimin abone olduğuna sunucu, Apple'ın imzasını doğrulayarak karar verir
 - `Packages/SocialKit`:
-  - `SWCore`: platformlar, içerik kuralları, yayın öncesi kontrol, SwiftData modelleri (testli)
+  - `SWCore`: platformlar, içerik kuralları, yayın öncesi kontrol, SwiftData modelleri, sunucuyla eşitleme
   - `SWAI`: `AIProvider` protokolü, Apple Intelligence (Foundation Models) sağlayıcısı
-  - `SWConnectors`: sunucu istemcisi (giriş, müşteri sayfaları, hesap bağlama, kuyruğa alma)
-- StoreKit 2 abonelik durumu ve Apple'ın hazır abonelik ekranı (ürünler App Store Connect'te henüz yok)
-- `supabase/`: veritabanı şeması, hesap bağlama fonksiyonu ve planlanan diğer fonksiyonlar
+  - `SWConnectors`: sunucu istemcisi (giriş, müşteri sayfaları, hesap bağlama, yayın, abonelik)
+  - `SWPublishing`: medyanın platformlara göre hazırlanması ve saklanması
+- `supabase/`: veritabanı, yayın kuyruğu, abonelik ve hesap fonksiyonları (`supabase/README.md`)
+
+### Mağazadan önce kalanlar
+
+- Platform uygulamaları ve sunucu ayarları: `supabase/README.md` > Kurulum
+- App Store Connect'te dört abonelik ürünü (`SubscriptionStore.productIDs`); `Config/SocialWorks.storekit` fiyatları örnektir
+- Meta uygulama incelemesi ve Google OAuth doğrulaması (bunlar bitene kadar yalnızca kendi/test hesapların bağlanır)
+- `docs/gizlilik.md` metninin herkese açık bir web adresinde yayınlanması
+- İngilizce arayüz (String Catalog)
 
 MVP platformları: Instagram, Facebook, Threads, YouTube. LinkedIn ve TikTok faz 2, X faz 3.
 
@@ -39,15 +49,14 @@ Testler:
 ```bash
 swift test --package-path Packages/SocialKit
 xcodebuild -project SocialWorks.xcodeproj -scheme SocialWorks -destination 'platform=macOS' CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=SocialWorks/Entitlements/macOS-unsigned.entitlements test
-node --test supabase/tests/providers.test.mjs
 ```
+
+Sunucu testleri: `supabase/README.md` > Testler. Simge `swift scripts/icon.swift` ile yeniden çizilir.
 
 İmzasız Mac derlemesinde Apple ile giriş çalışmaz; bunun için takım kimliği gerekir.
 
 Örnek müşterilerle denemek için uygulamayı `-demoData` argümanıyla başlat (yalnızca Debug; veri diske yazılmaz).
 Bir temayı doğrudan açmak için `-appTheme sunset|night|waves` ekle.
-
-Veritabanı şemasının testleri: `node supabase/tests/clients.mjs` (kurulum dosyanın başında).
 
 ## İlkeler
 
@@ -55,4 +64,4 @@ Veritabanı şemasının testleri: `node supabase/tests/clients.mjs` (kurulum do
 - Platform erişim anahtarları cihaza gelmez; yayın her zaman sunucudan yapılır.
 - Kullanıcının kendi yapay zeka anahtarı (BYOK) yalnızca cihazın anahtar zincirinde durur.
 - Mağaza görsellerinde ve uygulamada platform logoları kullanılmaz (App Store 5.2); SF Symbols kullanılır.
-- Platform kuralları (`PlatformRules.swift`) Haziran 2026 bilgisine dayanır; yayın öncesi güncel belgelerle doğrulanmalı.
+- Platform kuralları (`PlatformRules.swift`) 28 Aralık 2026'da resmi belgelerle karşılaştırıldı.

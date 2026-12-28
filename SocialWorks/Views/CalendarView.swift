@@ -16,9 +16,7 @@ struct CalendarView: View {
             }
             ScheduleDays(posts: planned, showsClient: true) { opened = $0 }
         }
-        .sheet(item: $opened) { post in
-            if let client = post.client { ComposerView(client: client, post: post) }
-        }
+        .sheet(item: $opened) { PostSheet(post: $0) }
     }
 }
 
