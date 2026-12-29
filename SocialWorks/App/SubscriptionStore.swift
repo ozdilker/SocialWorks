@@ -2,11 +2,12 @@ import Foundation
 import StoreKit
 import Observation
 
-/// Abonelik durumu (StoreKit 2). Sunucu da App Store Server API ile ayrıca doğrular.
+/// App Store abonelikleri (StoreKit 2). Kimin abone olduğuna sunucu karar verir: imzalı işlemler oraya bildirilir,
+/// uygulama `BackendStore.subscription` değerini gösterir.
 @MainActor @Observable
 final class SubscriptionStore {
-    /// App Store Connect'te açılacak abonelik grubu ve ürünler (henüz oluşturulmadı).
-    static let groupID = "socialworks.subscriptions"
+    /// App Store Connect'te açılacak ürünler (henüz oluşturulmadı). Aynı kimlikler Config/SocialWorks.storekit
+    /// dosyasında ve veritabanındaki plan_limits tablosunda da bulunur.
     static let productIDs = [
         "com.ilkerozdemir.socialworks.creator.monthly",
         "com.ilkerozdemir.socialworks.creator.yearly",
@@ -14,30 +15,37 @@ final class SubscriptionStore {
         "com.ilkerozdemir.socialworks.pro.yearly",
     ]
 
-    private(set) var isSubscribed = false
-    private(set) var activeProductID: String?
     private var updates: Task<Void, Never>?
+    /// Bu açılışta sunucuya bildirilen işlemler; her eşitlemede yeniden gönderilmesin.
+    private var reported: Set<String> = []
 
-    func start() async {
+    func start(_ backend: BackendStore) async {
         if updates == nil {
             updates = Task { [weak self] in
                 for await result in Transaction.updates {
                     if case .verified(let t) = result { await t.finish() }
-                    await self?.refresh()
+                    try? await self?.report(to: backend)
                 }
             }
         }
-        await refresh()
+        try? await report(to: backend)
     }
 
-    func refresh() async {
-        var active: String?
+    /// Cihazdaki etkin abonelikleri sunucuya bildirir. Giriş yapılmamışsa girişten sonra yeniden çağrılır.
+    func report(to backend: BackendStore) async throws {
+        guard let user = backend.session?.userID else { return }
+        var signed: [String] = []
         for await result in Transaction.currentEntitlements {
-            if case .verified(let t) = result, t.productType == .autoRenewable, t.revocationDate == nil {
-                active = t.productID
-            }
+            if case .verified(let t) = result, t.productType == .autoRenewable { signed.append(result.jwsRepresentation) }
         }
-        activeProductID = active
-        isSubscribed = active != nil
+        let new = signed.filter { !reported.contains("\(user)\($0)") }
+        guard !new.isEmpty else { return }
+        try await backend.verify(transactions: new)
+        reported.formUnion(new.map { "\(user)\($0)" })
+    }
+
+    static func planName(_ productID: String) -> String {
+        if productID.hasPrefix("internal.") { return "Sahip erişimi" }
+        return productID.contains(".pro.") ? "Pro" : "Creator"
     }
 }

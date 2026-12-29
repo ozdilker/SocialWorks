@@ -1,0 +1,106 @@
+{
+  "identifier": "5B1E7A10",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_locale": "tr",
+    "_storefront": "TUR"
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21500001",
+      "localizations": [],
+      "name": "SocialWorks",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "9.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "21500010",
+          "localizations": [
+            {
+              "description": "3 müşteri sayfasına kadar",
+              "displayName": "Creator",
+              "locale": "tr"
+            }
+          ],
+          "productID": "com.ilkerozdemir.socialworks.creator.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Creator",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "99.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "21500011",
+          "localizations": [
+            {
+              "description": "3 müşteri sayfasına kadar",
+              "displayName": "Creator (yıllık)",
+              "locale": "tr"
+            }
+          ],
+          "productID": "com.ilkerozdemir.socialworks.creator.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Creator (yıllık)",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "24.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "21500012",
+          "localizations": [
+            {
+              "description": "15 müşteri sayfasına kadar",
+              "displayName": "Pro",
+              "locale": "tr"
+            }
+          ],
+          "productID": "com.ilkerozdemir.socialworks.pro.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Pro",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "249.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "21500013",
+          "localizations": [
+            {
+              "description": "15 müşteri sayfasına kadar",
+              "displayName": "Pro (yıllık)",
+              "locale": "tr"
+            }
+          ],
+          "productID": "com.ilkerozdemir.socialworks.pro.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Pro (yıllık)",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}
